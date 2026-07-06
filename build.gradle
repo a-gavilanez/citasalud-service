@@ -1,0 +1,160 @@
+plugins {
+    id 'java'
+    id 'org.springframework.boot' version '4.1.0'
+    id 'io.spring.dependency-management' version '1.1.7'
+    id 'org.openapi.generator' version '7.13.0'
+    id 'jacoco'
+}
+
+group = 'org.ups'
+version = '0.0.1-SNAPSHOT'
+description = 'citasalud-service'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(17)
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    // Spring Boot
+    implementation 'org.springframework.boot:spring-boot-starter-web'
+    implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+    implementation 'org.springframework.boot:spring-boot-starter-validation'
+    runtimeOnly 'com.h2database:h2'
+
+    // Lombok
+    compileOnly 'org.projectlombok:lombok'
+    annotationProcessor 'org.projectlombok:lombok'
+
+    // WhatsApp / Twilio
+    implementation 'com.twilio.sdk:twilio:10.6.4'
+
+    // OpenAPI / Swagger (required by generated code)
+    implementation 'org.openapitools:jackson-databind-nullable:0.2.6'
+    implementation 'io.swagger.core.v3:swagger-annotations:2.2.22'
+    implementation 'jakarta.annotation:jakarta.annotation-api:2.1.1'
+    implementation 'jakarta.validation:jakarta.validation-api:3.0.2'
+
+    // Test
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testImplementation 'org.springframework.boot:spring-boot-starter-data-jpa-test'
+    testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+    testImplementation 'io.cucumber:cucumber-java:7.23.0'
+    testImplementation 'io.cucumber:cucumber-spring:7.23.0'
+    testImplementation 'io.cucumber:cucumber-junit-platform-engine:7.23.0'
+    testImplementation 'org.junit.platform:junit-platform-suite:1.11.4'
+    testCompileOnly 'org.projectlombok:lombok'
+    testAnnotationProcessor 'org.projectlombok:lombok'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+// ── OpenAPI Generator ────────────────────────────────────────────────────────
+openApiGenerate {
+    generatorName = "spring"
+    inputSpec     = "${projectDir}/src/main/resources/openapi/openapi.yml"
+    outputDir     = "${buildDir}/generated/sources/openapi"
+    apiPackage    = "org.ups.citasalud.interfaces.rest.generated.api"
+    modelPackage  = "org.ups.citasalud.interfaces.rest.generated.model"
+    configOptions = [
+        interfaceOnly  : "true",
+        useSpringBoot3 : "true",
+        useTags        : "true",
+        dateLibrary    : "java8",
+        openApiNullable: "false"
+    ]
+}
+
+sourceSets.main.java.srcDirs += "${buildDir}/generated/sources/openapi/src/main/java"
+compileJava.dependsOn tasks.openApiGenerate
+
+// ── Tests ────────────────────────────────────────────────────────────────────
+tasks.named('test') {
+    useJUnitPlatform()
+    finalizedBy jacocoTestReport
+}
+
+// ── JaCoCo ───────────────────────────────────────────────────────────────────
+jacoco {
+    toolVersion = "0.8.12"
+}
+
+jacocoTestReport {
+    dependsOn test
+    reports {
+        xml.required  = true
+        html.required = true
+    }
+    afterEvaluate {
+        classDirectories.setFrom(files(classDirectories.files.collect {
+            fileTree(dir: it, exclude: [
+                '**/generated/**',
+                '**/openapitools/**',
+                '**/CitasaludServiceApplication*',
+                '**/*JpaEntity*',
+                '**/*JpaRepository*',
+                '**/DataInitializer*',
+                '**/TwilioWhatsAppAdapter*'
+            ])
+        }))
+    }
+}
+
+jacocoTestCoverageVerification {
+    dependsOn jacocoTestReport
+    afterEvaluate {
+        classDirectories.setFrom(files(classDirectories.files.collect {
+            fileTree(dir: it, exclude: [
+                '**/generated/**',
+                '**/openapitools/**',
+                '**/CitasaludServiceApplication*',
+                '**/*JpaEntity*',
+                '**/*JpaRepository*',
+                '**/DataInitializer*',
+                '**/TwilioWhatsAppAdapter*'
+            ])
+        }))
+    }
+    violationRules {
+        rule {
+            limit {
+                counter = 'LINE'
+                value   = 'COVEREDRATIO'
+                minimum = 0.80
+            }
+            limit {
+                counter = 'BRANCH'
+                value   = 'COVEREDRATIO'
+                minimum = 0.80
+            }
+        }
+        rule {
+            element  = 'CLASS'
+            excludes = [
+                '*.generated.*',
+                'org.openapitools.*',
+                '*.CitasaludServiceApplication',
+                '*.*JpaEntity',
+                '*.*JpaRepository',
+                '*.DataInitializer',
+                '*.TwilioWhatsAppAdapter'
+            ]
+            limit {
+                counter = 'LINE'
+                value   = 'COVEREDRATIO'
+                minimum = 0.80
+            }
+            limit {
+                counter = 'BRANCH'
+                value   = 'COVEREDRATIO'
+                minimum = 0.80
+            }
+        }
+    }
+}
+
+check.dependsOn jacocoTestCoverageVerification

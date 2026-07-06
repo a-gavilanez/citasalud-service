@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(bash .specify/scripts/bash/setup-plan.sh --json)",
+      "Bash(SPECIFY_FEATURE_DIRECTORY=\"specs/001-reserva-cita-online\" bash .specify/scripts/bash/setup-plan.sh --json)",
+      "Bash(SPECIFY_FEATURE_DIRECTORY=\"specs/001-reserva-cita-online\" bash .specify/scripts/bash/setup-tasks.sh --json)",
+      "Bash(SPECIFY_FEATURE_DIRECTORY=\"specs/001-reserva-cita-online\" bash .specify/scripts/bash/check-prerequisites.sh --json --require-tasks --include-tasks)"
+    ]
+  }
+}

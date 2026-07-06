@@ -1,0 +1,66 @@
+{
+  "proyecto": "citasalud-service",
+  "version": "1.0.0",
+  "fecha": "2026-07-05",
+  "commit": "no .git en la ruta auditada",
+  "tests": {
+    "comando": "./gradlew test jacocoTestReport",
+    "passed": 64,
+    "total": 64,
+    "coverage": 98.9,
+    "coverage_fuente": "build/reports/jacoco/test/jacocoTestReport.xml (regenerado en esta corrida, timestamp 2026-07-05 23:21; LINE 266/269 = 98.9%, BRANCH 55/58 = 94.8%, INSTRUCTION 97.4%)",
+    "detalle": "BUILD SUCCESSFUL. Se corrigió src/test/.../DisponibilidadRepositoryAdapterIT.java:58 (se descomentó `Disponibilidad saved = adapter.save(disp);`), el módulo de test ahora compila y las 64 pruebas (unit + integración) pasan. Conteo tomado de build/test-results/test/*.xml (tests/failures/errors/skipped), no estimado."
+  },
+  "security": {
+    "fuente": "Semgrep MCP NO disponible en esta sesión (servidor configurado en .mcp.json del Quality Agent pero no conectado; sin uvx/semgrep instalado localmente). Se realizó revisión manual: grep de secretos sobre src/main y revisión de autenticación en los controladores. ADVERTENCIA: 'critical: 0' refleja solo la revisión manual, NO un escaneo estático (Semgrep) completo — no se debe interpretar como garantía de cero vulnerabilidades críticas.",
+    "critical": 0,
+    "high": 1,
+    "secrets": 0,
+    "hallazgos": [
+      {
+        "severidad": "high",
+        "regla": "manual-review · missing-authentication",
+        "archivo": "src/main/java/org/ups/citasalud/interfaces/rest/CitaController.java, MedicoController.java",
+        "linea": "N/A (ausencia de mecanismo)",
+        "nota": "No existe dependencia de Spring Security en build.gradle ni clase de configuración de seguridad (SecurityConfig) en src/main. Los endpoints de CitasApi y MedicosApi son de acceso público sin autenticación. FR-001 del spec exige explícitamente 'paciente autenticado'; ese requisito no está implementado a nivel de infraestructura."
+      },
+      {
+        "severidad": "informativo",
+        "regla": "manual-review · secret-pattern",
+        "archivo": "src/main/resources/application.yaml",
+        "linea": 28,
+        "nota": "`auth-token: ${TWILIO_AUTH_TOKEN:test-auth-token}` — es una referencia a variable de entorno con valor por defecto de prueba, no una credencial real embebida. No cuenta como secreto expuesto."
+      }
+    ]
+  },
+  "verificacion_runtime": {
+    "fecha": "2026-07-06",
+    "metodo": "./gradlew compileJava (OK) + ./gradlew bootRun con perfil por defecto (H2 en memoria, datos semilla de DataInitializer), luego curl contra localhost:8080/api/v1 siguiendo quickstart.md paso a paso; segunda corrida con NOTIFICATION_PROVIDER=mock para aislar la causa raíz. No se ejecutaron tests ni typecheck en esta corrida — es observación de comportamiento en caliente, no re-ejecución de CI.",
+    "resultado": "FAIL. El flujo feliz de POST /citas documentado en quickstart.md (paso 5.3) devuelve HTTP 500 con la configuración por defecto del repo, en vez de 201/CONFIRMADA. Con NOTIFICATION_PROVIDER=mock la lógica de negocio (reserva, bloqueo optimista, 409 en franja ocupada, 422 en validación) funciona correctamente. Se encontró además un bug de integridad de datos no relacionado con Twilio: reservar con un pacienteId inexistente persiste la cita y bloquea la franja pero responde 500 al cliente. Ver detalle en criteria[] bajo los dos edge cases marcados 'incumple' con evidencia 'CONFIRMADO EN RUNTIME'."
+  },
+  "spec": "specs/001-reserva-cita-online/spec.md",
+  "criteria": [
+    { "id": "FR-001", "fuente": "spec.md · FR-001 (buscar médicos, paciente autenticado)", "status": "incumple",
+      "evidencia": "No existe autenticación en el sistema (ver pilar Seguridad: sin Spring Security, sin SecurityConfig). El filtrado por especialidad sí pasa (MedicoControllerIT.listarMedicos_con_filtro_especialidad_retorna_200) pero la precondición 'paciente autenticado' del FR no está implementada." },
+    { "id": "FR-002", "fuente": "spec.md · FR-002 (calendario de disponibilidad)", "status": "cumple",
+      "evidencia": "MedicoControllerIT.consultarDisponibilidad_con_fechas_retorna_200 PASA (diferencia franjas por campo 'disponible')." },
+    { "id": "FR-003", "fuente": "spec.md · FR-003 (seleccionar franja y confirmar)", "status": "cumple",
+      "evidencia": "CitaControllerIT.reservarCita_retorna_201_con_cita_confirmada PASA." },
+    { "id": "FR-004", "fuente": "spec.md · FR-004 (registrar Confirmada y bloquear franja)", "status": "cumple",
+      "evidencia": "CitaControllerIT.reservarCita_retorna_201_con_cita_confirmada + DisponibilidadTest.marcarOcupada_cambia_disponible_a_false PASAN." },
+    { "id": "FR-005", "fuente": "spec.md · FR-005 (notificación WhatsApp tras confirmación)", "status": "cumple",
+      "evidencia": "ReservarCitaUseCaseImplTest.reservar_exitosa_retorna_cita_confirmada PASA (verifica notificacionPort.enviar(telefono, mensaje))." },
+    { "id": "FR-006", "fuente": "spec.md · FR-006 (impedir doble agendamiento concurrente)", "status": "cumple",
+      "evidencia": "DisponibilidadConcurrencyIT.solo_una_reserva_concurrente_debe_tener_exito PASA (5 hilos concurrentes vía MockMvc, exactamente 1 éxito y 4 conflictos 409; citaRepo.count()==1)." },
+    { "id": "FR-007", "fuente": "spec.md · FR-007 (franja ocupada muestra 'No disponible' e invita a elegir otra)", "status": "cumple",
+      "evidencia": "CitaControllerIT.reservarCita_retorna_409_cuando_franja_ya_ocupada PASA + franja_no_disponible.feature (Cucumber) presente y con contenido." },
+    { "id": "FR-008", "fuente": "spec.md · FR-008 (disponibilidad 24/7 sin ventanas de mantenimiento)", "status": "desconocido",
+      "evidencia": "Requisito no funcional de infraestructura/operación; no existe (ni es razonable esperar) una prueba unitaria o de integración en este repo que lo demuestre. Requiere evidencia de SLA/monitoreo fuera del alcance de esta auditoría de código." },
+    { "id": "Edge-case: doble reserva secuencial rechazada", "fuente": "spec.md · User Story 2, escenario 1", "status": "cumple",
+      "evidencia": "CitaControllerIT.reservarCita_retorna_409_cuando_franja_ya_ocupada PASA." },
+    { "id": "Edge-case: fallo de notificación no cancela la reserva", "fuente": "spec.md · Edge Cases (WhatsApp incorrecto)", "status": "incumple",
+      "evidencia": "CONFIRMADO EN RUNTIME (2026-07-06, ./gradlew bootRun + curl, config por defecto de application.yaml sin overrides): TwilioWhatsAppAdapter.enviar() lanza com.twilio.exception.ApiException (credenciales de prueba inválidas) SIN capturar dentro de ReservarCitaUseCaseImpl.reservar(), que es @Transactional. El cliente recibe HTTP 500 y, verificado contra GET /disponibilidad inmediatamente después, la franja permanece 'disponible:true' — es decir, TODO el rollback ocurre y la cita NO se persiste. Esto es lo opuesto a lo que exige el edge case del spec (la reserva debería conservarse aunque la notificación falle). Además, este comportamiento es invisible a los 64 tests porque src/test/resources/application-test.yml fuerza notification.provider=mock; el perfil por defecto (application.yaml) usa notification.provider=twilio con credenciales placeholder, así que CUALQUIER intento de reservar una cita siguiendo quickstart.md tal cual está escrito (bootRun sin configurar env vars) falla con 500." },
+    { "id": "Edge-case (nuevo, hallado en verificación runtime): reserva con pacienteId inexistente", "fuente": "no está en spec.md explícitamente; hallado al sondear el endpoint POST /citas con datos inválidos durante verificación end-to-end", "status": "incumple",
+      "evidencia": "CONFIRMADO EN RUNTIME (2026-07-06): POST /citas con un pacienteId UUID que no existe en la tabla pacientes devuelve HTTP 500 (java.lang.IllegalStateException: 'Paciente no encontrado para la cita ...', lanzada en la capa de mapeo de respuesta, no dentro de la transacción). Verificado contra GET /disponibilidad inmediatamente después: la franja usada quedó en 'disponible:false' y la cita SÍ se persistió — es decir, el servidor completó la reserva exitosamente pero le reportó al cliente un error 500. No hay validación de existencia del paciente antes de comprometer la transacción en ReservarCitaUseCaseImpl.reservar() (application/usecase/ReservarCitaUseCaseImpl.java:31-56); pacientePort.findById(...).ifPresent(...) simplemente omite el envío de notificación si no lo encuentra, pero la cita y el bloqueo de franja ya se guardaron antes de esa línea. Es un bug de integridad de datos: un cliente que reintente tras el 500 puede terminar creyendo que no tiene cita cuando en realidad sí la tiene." }
+  ]
+}
